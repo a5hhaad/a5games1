@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Connect Four — Play with a Friend</title>
+<meta name="description" content="Tiny two-player Connect Four. Create a room, share the 4-digit code, or quick-match a random player.">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f4f4fb;
+    background: radial-gradient(900px 600px at 20% -10%, #3b2d8f 0%, transparent 60%),
+                radial-gradient(800px 600px at 110% 110%, #8f2d5e 0%, transparent 55%),
+                #12121f;
+    padding: 16px;
+  }
+  .card {
+    width: 100%; max-width: 430px; background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.12); border-radius: 22px; padding: 22px 20px 18px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.45); backdrop-filter: blur(8px); position: relative; overflow: hidden;
+  }
+  h1 { margin: 0 0 2px; font-size: 30px; letter-spacing: .3px; text-align: center; }
+  h1 .r { color: #ff5a5a; } h1 .y { color: #ffd23e; }
+  .sub { text-align: center; color: #b9b9d6; font-size: 14px; margin: 0 0 18px; }
+  label { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: #9a9ac0; display: block; margin: 14px 0 6px; }
+  input {
+    width: 100%; padding: 13px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18);
+    background: rgba(0,0,0,.35); color: #fff; font-size: 17px; outline: none;
+  }
+  input:focus { border-color: #7c6cff; }
+  #codeInput { text-align: center; font-size: 26px; letter-spacing: 10px; font-weight: 700; }
+  button {
+    width: 100%; padding: 14px; border: 0; border-radius: 14px; font-size: 16px; font-weight: 700;
+    cursor: pointer; color: #fff; background: #2a2a44; margin-top: 10px; transition: transform .08s, filter .15s;
+  }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity: .45; cursor: default; }
+  .primary { background: linear-gradient(135deg, #7c6cff, #b44dff); }
+  .quick { background: linear-gradient(135deg, #ff8a3d, #ff4d6d); }
+  .ghost { background: transparent; border: 1px solid rgba(255,255,255,.2); font-weight: 600; }
+  .or { display: flex; align-items: center; gap: 12px; color: #8a8ab0; font-size: 12px; margin: 18px 0 2px; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,.15); }
+  .msg { min-height: 20px; text-align: center; color: #ffb3b3; font-size: 14px; margin-top: 12px; }
+  .hidden { display: none !important; }
+
+  .code-banner { text-align: center; margin-bottom: 6px; }
+  .code-banner .big { font-size: 52px; font-weight: 800; letter-spacing: 14px; margin: 2px 0 4px; text-indent: 14px; }
+  .code-banner p { color: #b9b9d6; margin: 0; font-size: 14px; }
+  .row { display: flex; gap: 10px; } .row button { flex: 1; }
+
+  .scorebar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0 4px; }
+  .chip { flex: 1; text-align: center; background: rgba(0,0,0,.3); border-radius: 12px; padding: 8px 4px; font-size: 14px; }
+  .chip b { font-size: 20px; display: block; }
+  .chip.turn { outline: 2px solid #7c6cff; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; margin-right: 5px; }
+  .dot.r { background: radial-gradient(circle at 35% 30%, #ff9a9a, #e62e2e); }
+  .dot.y { background: radial-gradient(circle at 35% 30%, #ffe98a, #f2b705); }
+  #status { text-align: center; font-size: 17px; font-weight: 700; min-height: 24px; margin: 8px 0 10px; }
+
+  #board {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 10px;
+    background: linear-gradient(160deg, #2743c7, #1a2c8a); border-radius: 18px;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.25), 0 14px 30px rgba(0,0,0,.4);
+  }
+  .cell { aspect-ratio: 1; border-radius: 50%; background: #10101e; box-shadow: inset 0 3px 8px rgba(0,0,0,.8); position: relative; }
+  .cell.playable { cursor: pointer; }
+  .disc { position: absolute; inset: 3px; border-radius: 50%; }
+  .disc.p1 { background: radial-gradient(circle at 35% 30%, #ff9a9a, #e62e2e 70%); }
+  .disc.p2 { background: radial-gradient(circle at 35% 30%, #ffe98a, #f2b705 70%); }
+  .disc.drop { animation: drop .32s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes drop { from { transform: translateY(-260%); } to { transform: translateY(0); } }
+  .disc.win { animation: pulse .55s ease-in-out infinite alternate; }
+  @keyframes pulse { from { filter: brightness(1); transform: scale(1); } to { filter: brightness(1.55); transform: scale(1.1); } }
+  .disc.last { box-shadow: 0 0 0 3px rgba(255,255,255,.85); }
+
+  .reactions { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
+  .reactions button { width: auto; margin: 0; padding: 8px 13px; font-size: 20px; border-radius: 999px; background: rgba(255,255,255,.08); }
+  #bubble {
+    position: absolute; top: 70px; right: 18px; font-size: 40px; opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s; transform: scale(.6);
+  }
+  #bubble.show { opacity: 1; transform: scale(1.15); }
+  .confetti { position: fixed; top: -12px; width: 9px; height: 14px; z-index: 50; pointer-events: none; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(105dvh) rotate(720deg); } }
+  .foot { text-align: center; color: #77779c; font-size: 12px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div id="bubble"></div>
+
+  <!-- MENU -->
+  <section id="menu">
+    <h1><span class="r">Connect</span> <span class="y">Four</span></h1>
+    <p class="sub">Two players. Four in a row wins. That's it.</p>
+
+    <label for="nameInput">Your name</label>
+    <input id="nameInput" maxlength="14" placeholder="Player" autocomplete="off">
+
+    <button class="primary" id="createBtn">🎮 Create room &amp; get code</button>
+    <button class="quick" id="quickBtn">⚡ Quick match — random player</button>
+
+    <div class="or">OR JOIN A FRIEND</div>
+    <label for="codeInput">4-digit room code</label>
+    <input id="codeInput" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off">
+    <button id="joinBtn">Join room</button>
+
+    <div class="msg" id="menuMsg"></div>
+    <p class="foot">No sign-up. Share the link + code with a friend, anywhere.</p>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="hidden">
+    <div class="code-banner hidden" id="codeBanner">
+      <p>Share this code with your friend</p>
+      <div class="big" id="bigCode">----</div>
+      <div class="row">
+        <button class="ghost" id="copyCodeBtn">Copy code</button>
+        <button class="ghost" id="copyLinkBtn">Copy invite link</button>
+      </div>
+    </div>
+
+    <div class="scorebar">
+      <div class="chip" id="chip1"><span class="dot r"></span><span id="name1">Player 1</span><b id="score1">0</b></div>
+      <div class="chip" id="chip2"><span class="dot y"></span><span id="name2">Waiting…</span><b id="score2">0</b></div>
+    </div>
+    <div id="status">Connecting…</div>
+    <div id="board"></div>
+
+    <div class="reactions">
+      <button data-e="🔥">🔥</button><button data-e="😂">😂</button><button data-e="😎">😎</button>
+      <button data-e="👏">👏</button><button data-e="💀">💀</button>
+    </div>
+
+    <button class="primary hidden" id="rematchBtn">🔁 Rematch</button>
+    <button class="ghost" id="leaveBtn">Leave game</button>
+    <div class="msg" id="gameMsg"></div>
+  </section>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const PREFIX = "shayek-c4-";
+const ROWS = 6, COLS = 7;
+
+let peer = null, conn = null;
+let role = null;            // 'host' | 'guest'
+let mode = null;            // 'private' | 'quick' | 'join'
+let myNum = 1, roomCode = "", claimingLobby = false, welcomed = false, retryTimer = null, connectTimer = null;
+let state = freshState();
+
+function freshState() {
+  return { board: Array(ROWS * COLS).fill(0), turn: 1, scores: [0, 0],
+           names: ["", ""], winner: 0, winCells: [], last: -1, draw: false, started: false };
+}
+function myName() { return ($("nameInput").value.trim() || "Player").slice(0, 14); }
+function randCode() { return String(Math.floor(1000 + Math.random() * 9000)); }
+function setMsg(el, text) { $(el).textContent = text || ""; }
+function show(screen) {
+  $("menu").classList.toggle("hidden", screen !== "menu");
+  $("game").classList.toggle("hidden", screen !== "game");
+}
+
+/* ---------- board logic (host is referee) ---------- */
+function dropRow(board, col) {
+  for (let r = ROWS - 1; r >= 0; r--) if (board[r * COLS + col] === 0) return r;
+  return -1;
+}
+function winningLine(board, idx, player) {
+  const r = Math.floor(idx / COLS), c = idx % COLS;
+  for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+    const line = [idx];
+    for (const s of [1,-1]) {
+      let nr = r + dr * s, nc = c + dc * s;
+      while (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && board[nr * COLS + nc] === player) {
+        line.push(nr * COLS + nc); nr += dr * s; nc += dc * s;
+      }
+    }
+    if (line.length >= 4) return line.slice(0, 4);
+  }
+  return null;
+}
+function applyMove(col, player) {
+  if (!state.started || state.winner || state.draw || state.turn !== player) return;
+  const row = dropRow(state.board, col);
+  if (row < 0) return;
+  const idx = row * COLS + col;
+  state.board[idx] = player; state.last = idx;
+  const line = winningLine(state.board, idx, player);
+  if (line) { state.winner = player; state.winCells = line; state.scores[player - 1]++; }
+  else if (state.board.every(v => v !== 0)) state.draw = true;
+  else state.turn = player === 1 ? 2 : 1;
+  broadcast(); render();
+  if (state.winner === myNum) celebrate();
+}
+function resetRound() {
+  const starter = state.winner ? (state.winner === 1 ? 2 : 1) : (state.turn === 1 ? 2 : 1);
+  const keep = { scores: state.scores, names: state.names };
+  state = freshState();
+  state.scores = keep.scores; state.names = keep.names;
+  state.started = true; state.turn = starter;
+  broadcast(); render();
+}
+
+/* ---------- networking ---------- */
+function broadcast() { if (conn && conn.open) conn.send({ t: "state", state }); }
+function send(obj) { if (conn && conn.open) conn.send(obj); }
+
+function newPeer(id) {
+  destroyPeer();
+  peer = id ? new Peer(id) : new Peer();
+  peer.on("disconnected", () => { try { peer.reconnect(); } catch (e) {} });
+  peer.on("error", onPeerError);
+  return peer;
+}
+function destroyPeer() {
+  clearTimeout(retryTimer); clearTimeout(connectTimer);
+  if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+  if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+}
+
+function hostStart(peerId, code, gameMode) {
+  role = "host"; myNum = 1; mode = gameMode; roomCode = code; welcomed = true;
+  state = freshState(); state.names[0] = myName();
+  show("game"); render();
+  const p = newPeer(peerId);
+  p.on("open", () => render());
+  p.on("connection", c => {
+    if (conn && state.started) {           // room already has two players
+      c.on("open", () => { c.send({ t: "busy" }); setTimeout(() => c.close(), 350); });
+      return;
+    }
+    conn = c; wireConn(c);
+  });
+}
+
+function guestConnect(targetId, gameMode) {
+  role = "guest"; myNum = 2; mode = gameMode; welcomed = false;
+  state = freshState();
+  show("game"); render();
+  const p = newPeer(null);
+  p.on("open", () => {
+    conn = p.connect(targetId, { reliable: true });
+    wireConn(conn);
+    conn.on("open", () => send({ t: "hello", name: myName() }));
+    clearTimeout(connectTimer);
+    connectTimer = setTimeout(() => {
+      if (!welcomed) failToMenu("Couldn't reach that room. Check the code and try again.");
+    }, 12000);
+  });
+}
+
+function wireConn(c) {
+  c.on("data", msg => {
+    if (!msg || !msg.t) return;
+    if (role === "host") {
+      if (msg.t === "hello") {
+        if (state.started) { c.send({ t: "busy" }); return; }
+        state.names[1] = String(msg.name || "Player").slice(0, 14);
+        state.started = true;
+        c.send({ t: "welcome", state });
+        render();
+      } else if (msg.t === "move") applyMove(msg.col | 0, 2);
+      else if (msg.t === "reaction") showReaction(msg.e);
+      else if (msg.t === "rematch") { if (state.winner || state.draw) resetRound(); }
+      else if (msg.t === "leave") opponentLeft();
+    } else {
+      if (msg.t === "welcome") { welcomed = true; clearTimeout(connectTimer); state = msg.state; render(); }
+      else if (msg.t === "state") {
+        const wasOver = state.winner || state.draw;
+        state = msg.state; render();
+        if (!wasOver && state.winner === myNum) celebrate();
+      }
+      else if (msg.t === "reaction") showReaction(msg.e);
+      else if (msg.t === "busy") {
+        if (mode === "quick") { destroyPeer(); $("status").textContent = "Finding a random player…"; retryTimer = setTimeout(quickMatch, 3500); }
+        else failToMenu("That room is already full.");
+      }
+      else if (msg.t === "leave") opponentLeft();
+    }
+  });
+  c.on("close", () => { if (state.started && conn === c) opponentLeft(); });
+}
+
+function onPeerError(err) {
+  const type = err && err.type;
+  if (type === "unavailable-id") {
+    if (claimingLobby) { claimingLobby = false; guestConnect(PREFIX + "lobby", "quick"); }
+    else if (role === "host" && mode === "private") hostStart(PREFIX + (roomCode = randCode()), roomCode, "private");
+    return;
+  }
+  if (type === "peer-unavailable") {
+    if (mode === "quick" && role === "guest") { destroyPeer(); retryTimer = setTimeout(quickMatch, 2500); }
+    else if (role === "guest") failToMenu("Room not found. Check the 4-digit code.");
+    return;
+  }
+  if (type === "browser-incompatible") { failToMenu("This browser can't do peer-to-peer games."); return; }
+  if (type === "network" || type === "server-error" || type === "socket-error") {
+    if (!state.started) setMsg("gameMsg", "Connection hiccup — check your internet.");
+  }
+}
+
+function opponentLeft() {
+  if (!state.started) return;
+  state.started = false;
+  setMsg("gameMsg", "Opponent left the game.");
+  $("status").textContent = "Opponent left 👋";
+  $("rematchBtn").classList.add("hidden");
+  destroyPeer();
+}
+function failToMenu(text) {
+  destroyPeer(); show("menu"); setMsg("menuMsg", text);
+}
+
+/* ---------- actions ---------- */
+function createRoom() {
+  setMsg("menuMsg", ""); roomCode = randCode();
+  hostStart(PREFIX + roomCode, roomCode, "private");
+}
+function joinRoom() {
+  const code = $("codeInput").value.replace(/\D/g, "");
+  if (code.length !== 4) { setMsg("menuMsg", "Enter the 4-digit room code."); return; }
+  setMsg("menuMsg", ""); roomCode = code;
+  guestConnect(PREFIX + code, "join");
+}
+function quickMatch() {
+  setMsg("menuMsg", ""); claimingLobby = true;
+  hostStart(PREFIX + "lobby", "", "quick");
+  // if the lobby id is taken, onPeerError joins the waiting player instead
+  setTimeout(() => { claimingLobby = false; }, 6000);
+}
+function leaveGame() {
+  send({ t: "leave" });
+  destroyPeer(); state = freshState(); show("menu"); setMsg("gameMsg", "");
+}
+
+/* ---------- rendering ---------- */
+function render() {
+  const waiting = !state.started;
+  $("codeBanner").classList.toggle("hidden", !(waiting && mode === "private" && role === "host"));
+  $("bigCode").textContent = roomCode || "----";
+  $("name1").textContent = state.names[0] || "Player 1";
+  $("name2").textContent = state.names[1] || (waiting ? "Waiting…" : "Player 2");
+  $("score1").textContent = state.scores[0];
+  $("score2").textContent = state.scores[1];
+  $("chip1").classList.toggle("turn", state.started && !state.winner && state.turn === 1);
+  $("chip2").classList.toggle("turn", state.started && !state.winner && state.turn === 2);
+
+  let status;
+  if (waiting) status = mode === "quick" ? "Finding a random player…" :
+                        role === "host" ? "Waiting for your friend to join…" : "Joining room…";
+  else if (state.winner) status = state.winner === myNum ? "🎉 You win!" : (state.names[state.winner - 1] || "Opponent") + " wins!";
+  else if (state.draw) status = "It's a draw 🤝";
+  else status = state.turn === myNum ? "Your turn — tap a column" : "Waiting for " + (state.names[state.turn - 1] || "opponent") + "…";
+  $("status").textContent = status;
+  $("rematchBtn").classList.toggle("hidden", !(state.winner || state.draw));
+
+  const board = $("board"); board.innerHTML = "";
+  const myTurn = state.started && !state.winner && !state.draw && state.turn === myNum;
+  state.board.forEach((v, idx) => {
+    const cell = document.createElement("div");
+    cell.className = "cell" + (myTurn ? " playable" : "");
+    if (v) {
+      const disc = document.createElement("div");
+      disc.className = "disc p" + v +
+        (idx === state.last ? " drop last" : "") +
+        (state.winCells.includes(idx) ? " win" : "");
+      cell.appendChild(disc);
+    }
+    cell.onclick = () => {
+      if (!myTurn) return;
+      const col = idx % COLS;
+      if (dropRow(state.board, col) < 0) return;
+      if (role === "host") applyMove(col, 1); else send({ t: "move", col });
+    };
+    board.appendChild(cell);
+  });
+}
+
+let bubbleTimer = null;
+function showReaction(e) {
+  const b = $("bubble"); b.textContent = e; b.classList.add("show");
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(() => b.classList.remove("show"), 1600);
+}
+function celebrate() {
+  if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+  const colors = ["#ff5a5a", "#ffd23e", "#7c6cff", "#3ddc97", "#ff8a3d"];
+  for (let i = 0; i < 90; i++) {
+    const piece = document.createElement("div");
+    piece.className = "confetti";
+    piece.style.left = Math.random() * 100 + "vw";
+    piece.style.background = colors[i % colors.length];
+    piece.style.animationDuration = 1.6 + Math.random() * 1.6 + "s";
+    piece.style.animationDelay = Math.random() * 0.4 + "s";
+    document.body.appendChild(piece);
+    setTimeout(() => piece.remove(), 3800);
+  }
+}
+
+/* ---------- wire up UI ---------- */
+$("createBtn").onclick = createRoom;
+$("quickBtn").onclick = quickMatch;
+$("joinBtn").onclick = joinRoom;
+$("leaveBtn").onclick = leaveGame;
+$("rematchBtn").onclick = () => {
+  if (role === "host") resetRound(); else { send({ t: "rematch" }); $("status").textContent = "Rematch requested…"; }
+};
+$("codeInput").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); });
+$("codeInput").addEventListener("keydown", e => { if (e.key === "Enter") joinRoom(); });
+document.querySelectorAll(".reactions button").forEach(btn => {
+  btn.onclick = () => { showReaction(btn.dataset.e); send({ t: "reaction", e: btn.dataset.e }); };
+});
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+  }
+  const old = btn.textContent; btn.textContent = "Copied ✓";
+  setTimeout(() => btn.textContent = old, 1500);
+}
+$("copyCodeBtn").onclick = e => copyText(roomCode, e.target);
+$("copyLinkBtn").onclick = e => copyText(location.origin + location.pathname + "?room=" + roomCode, e.target);
+
+$("nameInput").value = localStorage.getItem("c4-name") || "";
+$("nameInput").addEventListener("change", e => localStorage.setItem("c4-name", e.target.value.trim()));
+const preset = new URLSearchParams(location.search).get("room");
+if (preset && /^\d{4}$/.test(preset)) {
+  $("codeInput").value = preset;
+  setMsg("menuMsg", "Room " + preset + " ready — add your name and tap Join room.");
+}
+render();
+</script>
+</body>
+</html>
